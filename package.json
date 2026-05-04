@@ -1,0 +1,12 @@
+{
+  "name": "@stewi1014/ai",
+  "version": "1.0.0",
+  "description": "Centralized AI configuration package for pi coding agent",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./extensions"],
+    "skills": ["./skills"],
+    "prompts": ["./prompts"],
+    "themes": ["./themes"]
+  }
+}
