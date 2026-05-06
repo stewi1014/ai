@@ -1,6 +1,6 @@
 ---
 name: c23-development
-description: C23 development best practices. Use when developing C23 code.
+description: C23 development best practices. Always use when developing C23 code. Don't use for other C standards, or if unsure about the standard.
 ---
 
 # C23 Development
