@@ -1,12 +1,10 @@
 # Batch Subagent
 
-Spawn multiple subagent processes in parallel and return all results at once.
+Read files and delegate them to a subagent for processing. Files are automatically split across subagent invocations based on `batch_size`.
 
 ## Overview
 
-`batch_subagent` runs subagents sequentially and returns a single consolidated result when **all** finish. The parent agent does not observe execution — it receives every subagent's output in one response.
-
-Sequential execution ensures timeouts apply to actual execution time (critical for single-model providers like llama.cpp where queued processes don't start until prior ones complete).
+`batch_subagent` reads file contents and runs one or more subagent processes to process them. The caller provides a task and a list of files — the tool handles reading, splitting, and executing. All subagents run sequentially so timeouts apply to actual execution time (critical for single-model providers like llama.cpp where queued processes don't start until prior ones complete).
 
 **Ideal for:**
 - Building file indexes (read many files, summarize each)
@@ -26,46 +24,39 @@ cp agents/*.md ~/.pi/agent/agents/
 
 ### Basic pattern
 
-Provide a **global task** (shared by all subagents) and a list of **subagents** with their files:
+Provide a **global task** and a list of **files**:
 
 ```json
 {
   "task": "Summarize this file",
-  "subagents": [
-    { "files": ["src/main.c"] },
-    { "files": ["src/app.c"] },
-    { "files": ["src/window.c"] }
-  ],
+  "files": ["src/main.c", "src/app.c", "src/window.c"],
   "agent": "indexer"
 }
 ```
 
-Each subagent receives the global task plus its file contents. One subagent per file — never batch multiple unrelated files into one subagent.
+The tool reads all file contents and splits them across one or more subagent invocations based on `batch_size`. You don't need to worry about how many subagents are created — it's handled automatically.
 
-### Per-subagent task override
+### How splitting works
 
-Each subagent can optionally provide its own `task` to override the global instruction:
+Files are split by content size, not by count. The `batch_size` parameter (configurable per agent) determines the maximum bytes per subagent. When the cumulative content of files in the current batch would exceed `batch_size`, a new batch is started.
 
-```json
-{
-  "task": "Review this code",
-  "subagents": [
-    { "files": ["src/main.c"] },
-    { "task": "Review for security issues only", "files": ["src/crypto.c"] }
-  ],
-  "agent": "reviewer"
-}
-```
+**Example:** With `batch_size: 50000` and files totaling 120KB, the tool runs 3 subagent invocations.
 
 ### Options
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `task` | `string` | Global task instruction applied to every subagent |
-| `subagents` | `Array<{task?: string, files?: string[]}>` | Subagent definitions. Each inherits the global task unless overridden. |
+| `task` | `string` | Global task instruction applied to all files |
+| `files` | `string[]` | File paths to read and process. Contents are split across subagents by `batch_size`. |
 | `agent` | `string` | Agent name. Must be configured in `~/.pi/agent/agents/*.md` |
 | `timeout` | `number?` | Per-subagent timeout in milliseconds |
 | `cwd` | `string?` | Working directory for all subagents |
+
+### What to be aware of
+
+- If you provide many files, the tool may split them across multiple subagent invocations automatically.
+- The output shows how many files were processed and how many subagent runs occurred.
+- Each subagent receives all the file contents for its batch.
 
 ## Agent Definitions
 
@@ -78,6 +69,7 @@ description: What this agent does
 tools: read, grep
 model: claude-haiku-4-5
 timeout: 30000
+batch_size: 80000
 ---
 
 System prompt for the agent goes here.
@@ -90,6 +82,7 @@ System prompt for the agent goes here.
 | `tools` | No | Comma-separated tool names |
 | `model` | No | Model to use (agent default only) |
 | `timeout` | No | Default per-subagent timeout (ms). Overridable in tool calls. |
+| `batch_size` | No | Maximum bytes per subagent batch. Controls how files are split. Default: 100 KB |
 | Body | No | System prompt |
 
 ## Included Agents
@@ -109,3 +102,4 @@ System prompt for the agent goes here.
 | File pre-loading | No | Yes |
 | Per-subagent timeout | No | Yes |
 | Single-model safe | No | Yes |
+| API simplicity | Manual task/subagent setup | Just provide files |

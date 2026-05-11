@@ -1,9 +1,9 @@
 /**
  * Batch Subagent Tool
  *
- * Spawns multiple subagent processes in parallel and returns ALL results
- * at once. The parent agent does not attend execution — it simply receives
- * a consolidated result with every subagent's output.
+ * Reads files and delegates them to a subagent for processing.
+ * Files are automatically split across subagent invocations based on batch_size.
+ * The caller provides a task and list of files — the tool handles the rest.
  *
  * This is ideal for:
  * - Reading many files and summarizing each (building an index)
@@ -34,13 +34,14 @@ interface AgentConfig {
     model?: string;
     thinking?: string;
     timeout?: number;
+    batch_size?: number;
     systemPrompt: string;
 }
 
 interface TaskResult {
     agent: string;
     task: string;
-    files?: string[];
+    files: string[];
     exitCode: number;
     output: string;
     stderr: string;
@@ -116,6 +117,10 @@ function discoverFromDir(agentsDir: string, agents: AgentConfig[], seen: Set<str
             ? String(frontmatter.thinking)
             : undefined;
 
+        const batchSize = frontmatter.batch_size
+            ? Number(frontmatter.batch_size)
+            : undefined;
+
         agents.push({
             name: frontmatter.name,
             description: frontmatter.description,
@@ -123,6 +128,7 @@ function discoverFromDir(agentsDir: string, agents: AgentConfig[], seen: Set<str
             model: frontmatter.model,
             thinking,
             timeout,
+            batch_size: batchSize,
             systemPrompt: body,
         });
     }
@@ -181,6 +187,54 @@ function readFileContents(filePaths: string[], cwd: string): string {
     }
     lines.push("");
     return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// File splitting
+// ---------------------------------------------------------------------------
+
+function splitFilesIntoBatches(
+    filePaths: string[],
+    cwd: string,
+    batchSize: number,
+    globalTask: string,
+): Array<{ task: string; fileContents: string; files: string[] }> {
+    if (filePaths.length === 0) return [];
+
+    const batches: Array<{ task: string; fileContents: string; files: string[] }> = [];
+    let currentBatchFiles: string[] = [];
+    let currentBatchSize = 0;
+
+    for (const fp of filePaths) {
+        const resolved = path.isAbsolute(fp) ? fp : path.resolve(cwd, fp);
+        let contentSize = 0;
+        try {
+            const content = fs.readFileSync(resolved, "utf-8");
+            contentSize = Buffer.byteLength(content, "utf-8");
+        } catch {
+            contentSize = 0;
+        }
+
+        // If adding this file would exceed batch_size and we have files already,
+        // start a new batch
+        if (currentBatchSize > 0 && currentBatchSize + contentSize > batchSize) {
+            const fileContents = readFileContents(currentBatchFiles, cwd);
+            batches.push({ task: globalTask, fileContents, files: currentBatchFiles });
+            currentBatchFiles = [];
+            currentBatchSize = 0;
+        }
+
+        currentBatchFiles.push(fp);
+        currentBatchSize += contentSize;
+    }
+
+    // Flush remaining files
+    if (currentBatchFiles.length > 0) {
+        const fileContents = readFileContents(currentBatchFiles, cwd);
+        batches.push({ task: globalTask, fileContents, files: currentBatchFiles });
+    }
+
+    return batches;
 }
 
 // ---------------------------------------------------------------------------
@@ -309,6 +363,7 @@ function runAgent(
             resolve({
                 agent: agent.name,
                 task,
+                files: [],
                 exitCode: code ?? 0,
                 output: getFinalOutput(messages),
                 stderr: timedOut ? `Subagent timed out after ${timeout}ms` : stderr,
@@ -326,6 +381,7 @@ function runAgent(
             resolve({
                 agent: agent.name,
                 task,
+                files: [],
                 exitCode: 1,
                 output: "",
                 stderr: "Failed to spawn subagent process",
@@ -350,7 +406,7 @@ function runAgent(
 
 // Serializes batch_subagent calls to prevent model conflicts on single-model
 // backends like llama.cpp, which only supports one model at a time.
-let batchLock: Promise<() => void> = Promise.resolve(() => {});
+let batchLock: Promise<() => void> = Promise.resolve(() => {}) as Promise<() => void>;
 
 async function acquireBatchLock(): Promise<() => void> {
     const prev = batchLock;
@@ -366,13 +422,6 @@ async function acquireBatchLock(): Promise<() => void> {
 // Extension
 // ---------------------------------------------------------------------------
 
-const SubagentItem = Type.Object({
-    task: Type.Optional(Type.String({ description: "Per-subagent task override. If omitted, the global task is used." })),
-    files: Type.Optional(Type.Array(Type.String(), {
-        description: "File paths to include in the subagent's initial prompt. One file per subagent — each subagent is a logical unit of work, not a directory dump.",
-    })),
-});
-
 export default function (pi: ExtensionAPI) {
     let agentsInjected = false;
 
@@ -386,11 +435,11 @@ export default function (pi: ExtensionAPI) {
         const agentList = agents
             .map(
                 (a) =>
-                    `- **${a.name}**: ${a.description}${a.model ? ` (model: ${a.model})` : ""}${a.thinking ? ` (thinking: ${a.thinking})` : ""}${a.tools ? ` (tools: ${a.tools.join(", ")})` : ""}${a.timeout ? ` (timeout: ${a.timeout}ms)` : ""}`,
+                    `- **${a.name}**: ${a.description}${a.model ? ` (model: ${a.model})` : ""}${a.thinking ? ` (thinking: ${a.thinking})` : ""}${a.tools ? ` (tools: ${a.tools.join(", ")})` : ""}${a.timeout ? ` (timeout: ${a.timeout}ms)` : ""}${a.batch_size ? ` (batch_size: ${a.batch_size} bytes)` : ""}`,
             )
             .join("\n");
 
-        const agentSection = `## Available Agents\n\n${agentList}\n\nWhen using batch_subagent, specify the agent name from the list above.`;
+        const agentSection = `## Available Agents\n\n${agentList}\n\nWhen using batch_subagent, specify the agent name from the list above. The tool will automatically split your files across subagents based on batch_size.`;
 
         return {
             systemPrompt: `${event.systemPrompt}\n\n${agentSection}`,
@@ -401,28 +450,25 @@ export default function (pi: ExtensionAPI) {
         name: "batch_subagent",
         label: "Batch Subagent",
         description:
-            "Spawn one or more subagent processes and return all results at once. " +
-            "Provide a single task instruction that applies to every subagent, then list subagents with their files. " +
+            "Read files and delegate them to a subagent for processing. " +
+            "Provide a task and list of files; the tool reads file contents and " +
+            "splits them across one or more subagent invocations based on batch_size. " +
             "Subagents run sequentially so timeouts apply to actual execution time (important for single-model providers). " +
-            "One subagent per file — each subagent is a logical unit of work. " +
-            "Each subagent can optionally override the global task. " +
+            "The number of subagents is determined automatically — you just provide files. " +
             "Agents are configured in the extension's agents/ directory and ~/.pi/agent/agents/*.md. " +
             "The selected agent is already in your system prompt.",
-        promptSnippet: "Spawn parallel subagent processes",
+        promptSnippet: "Read files and delegate to subagent(s)",
         promptGuidelines: [
-            "batch_subagent: create ONE subagent per file or per subdirectory — avoid batching multiple unrelated files into a single subagent.",
-            "batch_subagent: when indexing a directory, create one subagent per file, each with a single file in its 'files' array.",
-            "batch_subagent: when reviewing code, batch a few related files together (3-5 files) so the reviewer can see the full context.",
-            "batch_subagent: subagents are for logical units of work — not entire directory dumps. One subagent = one file.",
-            "batch_subagent: when analyzing multiple repositories, create one batch per repository.",
-            "batch_subagent: use the global task for common instructions; override per-subagent only when needed.",
-            "batch_subagent: each subagent has a 128 KB content limit — if files are large, split across multiple subagents or read files sequentially with the read tool instead.",
-            "batch_subagent: limit each subagent to a few files at most (1-3 files recommended). If you need to read many files, create many small batches.",
+            "batch_subagent: provide all files in the files array — the tool splits them across subagents automatically.",
+            "batch_subagent: the tool splits files by content size (batch_size), not by count.",
+            "batch_subagent: if files exceed batch_size, they are split across multiple subagent invocations.",
+            "batch_subagent: use the global task for all files; there are no per-subagent overrides.",
+            "batch_subagent: be aware that large file lists may be split into multiple subagent runs.",
         ],
         parameters: Type.Object({
-            task: Type.String({ description: "Global task instruction applied to every subagent. E.g. 'Summarize these files' or 'Review for correctness and style.'" }),
-            subagents: Type.Array(SubagentItem, {
-                description: "Array of subagent definitions. Each subagent inherits the global task. One subagent per file or subdirectory.",
+            task: Type.String({ description: "Global task instruction applied to all files. E.g. 'Summarize these files' or 'Review for correctness and style.'" }),
+            files: Type.Array(Type.String(), {
+                description: "Array of file paths to read and process. The tool reads their contents and splits them across subagent invocations based on batch_size.",
             }),
             agent: Type.String({ description: "Agent name to invoke for all subagents. The agent is already configured in your system prompt." }),
             timeout: Type.Optional(Type.Number({ description: "Per-subagent timeout in milliseconds." })),
@@ -432,97 +478,104 @@ export default function (pi: ExtensionAPI) {
         async execute(_toolCallId, params, signal, _onUpdate, ctx) {
             const release = await acquireBatchLock();
             try {
-                const { task, subagents, agent: agentName, timeout, cwd } = params;
+                const { task, files, agent: agentName, timeout, cwd } = params;
 
-                if (!task || !subagents || subagents.length === 0) {
-                return {
-                    content: [{ type: "text", text: "No task or subagents provided." }],
-                    details: { results: [] } as BatchDetails,
-                };
-            }
+                if (!task || !files || files.length === 0) {
+                    return {
+                        content: [{ type: "text", text: "No task or files provided." }],
+                        details: { results: [] } as BatchDetails,
+                    };
+                }
 
-            const agents = discoverAgents();
+                const agents = discoverAgents();
 
-            // Resolve agent
-            const agent = agents.find((a) => a.name === agentName);
-            if (!agent) {
-                const available = agents.map((a) => `"${a.name}"`).join(", ") || "none";
-                return {
-                    content: [
-                        {
-                            type: "text",
-                            text: `Unknown agent: "${agentName}"\n\nAvailable agents: ${available}`,
-                        },
-                    ],
-                    details: { results: [] } as BatchDetails,
-                };
-            }
-
-            // Resolve effective timeout: call-level > agent-level
-            const effectiveTimeout = timeout ?? agent.timeout;
-
-            const effectiveCwd = cwd ?? ctx.cwd;
-
-            // Read file contents for each subagent and build resolved list
-            const resolved: Array<{ task: string; fileContents: string; files?: string[] }> = [];
-            for (const s of subagents) {
-                const fileContents = s.files ? readFileContents(s.files, effectiveCwd) : "";
-                if (fileContents.length > MAX_CONTENT_SIZE) {
-                    const fileCount = s.files?.length ?? 0;
-                    const sizeKB = Math.round(fileContents.length / 1024);
+                // Resolve agent
+                const agent = agents.find((a) => a.name === agentName);
+                if (!agent) {
+                    const available = agents.map((a) => `"${a.name}"`).join(", ") || "none";
                     return {
                         content: [
                             {
                                 type: "text",
-                                text: `Subagent content too large (${sizeKB} KB, limit: ${MAX_CONTENT_SIZE / 1024} KB) for ${fileCount} file(s).\n\nSplit into smaller batches (1-3 files per subagent) or use the read tool for individual files.`,
+                                text: `Unknown agent: "${agentName}"\n\nAvailable agents: ${available}`,
                             },
                         ],
                         details: { results: [] } as BatchDetails,
                     };
                 }
-                resolved.push({ task: s.task ?? task, fileContents, files: s.files });
-            }
 
-            if (resolved.length === 0) {
-                return {
-                    content: [{ type: "text", text: "No valid subagents to run." }],
-                    details: { results: [] } as BatchDetails,
-                };
-            }
+                // Resolve effective timeout: call-level > agent-level
+                const effectiveTimeout = timeout ?? agent.timeout;
 
-            // Run agents sequentially so timeouts apply to actual execution time
-            // (important for single-model providers where queued processes don't start until prior ones finish)
-            const results: TaskResult[] = [];
-            for (const r of resolved) {
-                const result = await runAgent(ctx.cwd, agent, r.task, cwd, r.fileContents, signal, effectiveTimeout);
-                results.push(result);
-            }
+                // Resolve effective batch_size: agent frontmatter > default
+                const effectiveBatchSize = agent.batch_size ?? MAX_CONTENT_SIZE;
 
-            // Build consolidated output
-            const successCount = results.filter((r) => r.exitCode === 0).length;
-            const lines: string[] = [];
-            lines.push(`## Batch Results: ${successCount}/${results.length} succeeded`);
-            lines.push("");
+                const effectiveCwd = cwd ?? ctx.cwd;
 
-            for (const r of results) {
-                const status = r.exitCode === 0 ? "✓" : "✗";
-                lines.push(`### ${status} ${r.agent}`);
+                // Split files into batches based on content size
+                const batches = splitFilesIntoBatches(files, effectiveCwd, effectiveBatchSize, task);
+
+                if (batches.length === 0) {
+                    return {
+                        content: [{ type: "text", text: "No valid files to process." }],
+                        details: { results: [] } as BatchDetails,
+                    };
+                }
+
+                // Check for oversized batches (single file or group exceeds limit)
+                for (const batch of batches) {
+                    if (batch.fileContents.length > MAX_CONTENT_SIZE) {
+                        const fileCount = batch.files.length;
+                        const sizeKB = Math.round(batch.fileContents.length / 1024);
+                        return {
+                            content: [
+                                {
+                                    type: "text",
+                                    text: `Batch content too large (${sizeKB} KB, limit: ${MAX_CONTENT_SIZE / 1024} KB) for ${fileCount} file(s).\n\nReduce the number of files per batch or use the read tool for individual files.`,
+                                },
+                            ],
+                            details: { results: [] } as BatchDetails,
+                        };
+                    }
+                }
+
+                // Run agents sequentially so timeouts apply to actual execution time
+                // (important for single-model providers where queued processes don't start until prior ones finish)
+                const results: TaskResult[] = [];
+                for (const batch of batches) {
+                    const result = await runAgent(ctx.cwd, agent, task, cwd, batch.fileContents, signal, effectiveTimeout);
+                    result.files = batch.files;
+                    results.push(result);
+                }
+
+                // Build consolidated output
+                const successCount = results.filter((r) => r.exitCode === 0).length;
+                const lines: string[] = [];
+                lines.push(`## Batch Results: ${successCount}/${results.length} succeeded (${files.length} files across ${results.length} subagent(s))`);
                 lines.push("");
-                lines.push(`**Subagent:** ${r.task}`);
-                lines.push("");
-                if (r.turns) {
-                    lines.push(`*${r.turns} turn${r.turns > 1 ? "s" : ""}, ↑${r.tokensIn} ↓${r.tokensOut}${r.model ? `, ${r.model}` : ""}*`);
+
+                for (const r of results) {
+                    const status = r.exitCode === 0 ? "✓" : "✗";
+                    lines.push(`### ${status} ${r.agent}`);
+                    lines.push("");
+                    lines.push(`**Task:** ${r.task}`);
+                    if (r.files && r.files.length > 0) {
+                        lines.push(`**Files (${r.files.length}):** ${r.files.join(", ")}`);
+                    }
+                    lines.push("");
+                    if (r.turns) {
+                        lines.push(`*${r.turns} turn${r.turns > 1 ? "s" : ""}, ↑${r.tokensIn} ↓${r.tokensOut}${r.model ? `, ${r.model}` : ""}*`);
+                        lines.push("");
+                    }
+                    if (r.exitCode !== 0) {
+                        lines.push(`**Error:** ${r.stderr || "Unknown error"}`);
+                    } else if (r.output) {
+                        lines.push(r.output);
+                    } else {
+                        lines.push("*(no output)*");
+                    }
                     lines.push("");
                 }
-                if (r.exitCode !== 0) {
-                    lines.push(`**Error:** ${r.stderr || "Unknown error"}`);
-                } else if (r.output) {
-                    lines.push(r.output);
-                } else {
-                    lines.push("*(no output)*");
-                }
-                lines.push("");
-            }
 
                 return {
                     content: [{ type: "text", text: lines.join("\n") }],
@@ -534,21 +587,20 @@ export default function (pi: ExtensionAPI) {
         },
 
         renderCall(args, theme) {
-            const subagents = args.subagents || [];
+            const files = args.files || [];
             const task = args.task || "";
             const agent = args.agent || "";
             const timeout = args.timeout ? `${args.timeout}ms` : "";
-            let text = theme.fg("toolTitle", theme.bold("batch_subagent ")) + theme.fg("accent", `${subagents.length} subagent${subagents.length !== 1 ? "s" : ""}`);
+            let text = theme.fg("toolTitle", theme.bold("batch_subagent ")) + theme.fg("accent", `${files.length} file${files.length !== 1 ? "s" : ""}`);
             if (agent) text += theme.fg("dim", ` ${agent}`);
             if (timeout) text += theme.fg("dim", ` ⏱${timeout}`);
             const taskPreview = task.length > 60 ? `${task.slice(0, 60)}...` : task;
             text += `\n  ${theme.fg("dim", taskPreview)}`;
-            for (const s of subagents.slice(0, 5)) {
-                const fileCount = s.files ? ` [${s.files.length} file${s.files.length !== 1 ? "s" : ""}]` : "";
-                text += `\n  ${theme.fg("muted", `${s.files?.join(", ") ?? "(no files)"}${fileCount}`)}`;
+            for (const fp of files.slice(0, 5)) {
+                text += `\n  ${theme.fg("muted", fp)}`;
             }
-            if (subagents.length > 5) {
-                text += `\n  ${theme.fg("muted", `... +${subagents.length - 5} more`)}`;
+            if (files.length > 5) {
+                text += `\n  ${theme.fg("muted", `... +${files.length - 5} more`)}`;
             }
             return new Text(text, 0, 0);
         },
@@ -589,7 +641,7 @@ export default function (pi: ExtensionAPI) {
                     container.addChild(
                         new Text(`${theme.fg("muted", "─── ") + theme.fg("accent", r.agent)} ${rIcon}`, 0, 0),
                     );
-                    container.addChild(new Text(theme.fg("muted", "Subagent: ") + theme.fg("dim", r.task), 0, 0));
+                    container.addChild(new Text(theme.fg("muted", "Task: ") + theme.fg("dim", r.task), 0, 0));
 
                     if (r.files && r.files.length > 0) {
                         container.addChild(new Text(theme.fg("muted", "Files: ") + theme.fg("dim", r.files.join(", ")), 0, 0));
