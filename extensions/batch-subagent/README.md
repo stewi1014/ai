@@ -8,6 +8,7 @@ Read files and delegate them to a subagent for processing. Files are automatical
 
 **Ideal for:**
 - Building file indexes (read many files, summarize each)
+- Summarizing library documentation (read docs and produce descriptions for lookup)
 - Independent analyses (parallel code reviews, security scans)
 - File pre-loading (include file contents in prompts so subagents skip reads)
 
@@ -38,9 +39,7 @@ The tool reads all file contents and splits them across one or more subagent inv
 
 ### How splitting works
 
-Files are split by content size, not by count. The `batch_size` parameter (configurable per agent) determines the maximum bytes per subagent. When the cumulative content of files in the current batch would exceed `batch_size`, a new batch is started.
-
-**Example:** With `batch_size: 50000` and files totaling 120KB, the tool runs 3 subagent invocations.
+Files are split by content size, not by count. The `batch_size` parameter (configurable per agent) determines the maximum bytes per subagent. When cumulative content would exceed `batch_size`, a new batch starts automatically.
 
 ### Options
 
@@ -54,7 +53,6 @@ Files are split by content size, not by count. The `batch_size` parameter (confi
 
 ### What to be aware of
 
-- If you provide many files, the tool may split them across multiple subagent invocations automatically.
 - The output shows how many files were processed and how many subagent runs occurred.
 - Each subagent receives all the file contents for its batch.
 

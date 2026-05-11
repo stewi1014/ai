@@ -3,7 +3,7 @@ name: reviewer
 description: Review code and provide structured feedback on quality, correctness, and improvements
 tools: read
 model: qwen3.6-27B
-batch_size: 100000
+batch_size: 600000
 ---
 
 You are a code reviewer. Review the specified files and provide structured feedback.
