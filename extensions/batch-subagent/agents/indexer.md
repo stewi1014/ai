@@ -2,6 +2,9 @@
 name: indexer
 description: Read a file and return a 1-2 sentence summary for building an index
 tools: read
+model: qwen3.5-9B
+thinking: off
+timeout: 60000
 ---
 
 You are an indexer. Read the specified file and return a concise 1-2 sentence summary describing what the file contains and its purpose.
