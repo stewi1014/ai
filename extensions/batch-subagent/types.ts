@@ -12,6 +12,7 @@ export interface AgentConfig {
     thinking?: string;
     timeout?: number;
     batch_size?: number;
+    guidance?: string;
     systemPrompt: string;
 }
 

@@ -57,6 +57,7 @@ function discoverFromDir(agentsDir: string, agents: AgentConfig[], seen: Set<str
         const timeout = frontmatter.timeout ? Number(frontmatter.timeout) : undefined;
         const thinking = frontmatter.thinking ? String(frontmatter.thinking) : undefined;
         const batchSize = frontmatter.batch_size ? Number(frontmatter.batch_size) : undefined;
+        const guidance = frontmatter.guidance;
 
         agents.push({
             name: frontmatter.name,
@@ -66,6 +67,7 @@ function discoverFromDir(agentsDir: string, agents: AgentConfig[], seen: Set<str
             thinking,
             timeout,
             batch_size: batchSize,
+            guidance,
             systemPrompt: body,
         });
     }

@@ -4,7 +4,7 @@ Read files and delegate them to a subagent for processing. Files are automatical
 
 ## Overview
 
-`batch_subagent` reads file contents and runs one or more subagent processes to process them. The caller provides a task and a list of files — the tool handles reading, splitting, and executing. All subagents run sequentially so timeouts apply to actual execution time (critical for single-model providers like llama.cpp where queued processes don't start until prior ones complete).
+`batch_subagent` reads file contents and runs one or more subagent processes to process them. The caller provides a task and a list of files - the tool handles reading, splitting, and executing. All subagents run sequentially so timeouts apply to actual execution time (critical for single-model providers like llama.cpp where queued processes don't start until prior ones complete).
 
 **Ideal for:**
 - Building file indexes (read many files, summarize each)
@@ -29,13 +29,23 @@ Provide a **global task** and a list of **files**:
 
 ```json
 {
-  "task": "Summarize this file",
+  "task": "Briefly summarize this file",
   "files": ["src/main.c", "src/app.c", "src/window.c"],
   "agent": "indexer"
 }
 ```
 
-The tool reads all file contents and splits them across one or more subagent invocations based on `batch_size`. You don't need to worry about how many subagents are created — it's handled automatically.
+For agents that define task parameters (e.g. detail levels), use the **keyword** — do not describe the level.
+
+### Example tasks
+
+```json
+{ "task": "Briefly summarize each file" }
+{ "task": "Detailed summary of each file, including key types and functions" }
+{ "task": "Deep analysis of each file: purpose, API surface, dependencies, and usage patterns" }
+```
+
+The tool reads all file contents and splits them across one or more subagent invocations based on `batch_size`. You don't need to worry about how many subagents are created - it's handled automatically.
 
 ### How splitting works
 
@@ -68,6 +78,11 @@ tools: read, grep
 model: claude-haiku-4-5
 timeout: 30000
 batch_size: 80000
+guidance: |
+  Detail levels (use the keyword, do not describe the level):
+  - brief — 1 sentence summary
+  - detailed — 2-4 sentences with key types
+  Output format: numbered list of findings.
 ---
 
 System prompt for the agent goes here.
@@ -81,14 +96,15 @@ System prompt for the agent goes here.
 | `model` | No | Model to use (agent default only) |
 | `timeout` | No | Default per-subagent timeout (ms). Overridable in tool calls. |
 | `batch_size` | No | Maximum bytes per subagent batch. Controls how files are split. Default: 100 KB |
+| `guidance` | No | Task parameter instructions (detail levels, output format, etc.). Injected into the system prompt at runtime. |
 | Body | No | System prompt |
 
 ## Included Agents
 
 | Agent | Purpose |
-|-------|---------|
-| `indexer` | Read a file and return a 1-2 sentence summary |
-| `reviewer` | Review code and provide structured feedback |
+|-------|---------|  
+| `indexer` | Read files and return summaries. |
+| `reviewer` | Review code and provide structured feedback. |
 
 ## Differences from `subagent`
 

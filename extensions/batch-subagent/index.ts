@@ -11,6 +11,14 @@
  * - Avoiding model-switching overhead on single-model backends
  *
  * Agents are discovered from ~/.pi/agent/agents/*.md (same as the subagent extension).
+ *
+ * Structure:
+ *   agents.ts   — discovers agents from extension/ and user agents/ dirs (reads frontmatter)
+ *   files.ts    — reads file contents and splits them into batches by content size
+ *   lock.ts     — serialization lock for single-model backends (e.g. llama.cpp)
+ *   process.ts  — resolves pi CLI invocation and extracts final output from messages
+ *   runner.ts   — spawns subagent processes and streams JSONL events
+ *   types.ts    — shared interfaces (AgentConfig, TaskResult, BatchDetails)
  */
 
 import type { Message } from "@mariozechner/pi-ai";
@@ -21,7 +29,19 @@ import { discoverAgents } from "./agents.js";
 import { acquireBatchLock } from "./lock.js";
 import { readFileContents, splitFilesIntoBatches } from "./files.js";
 import { runAgent } from "./runner.js";
-import { MAX_CONTENT_SIZE, type BatchDetails, type TaskResult } from "./types.js";
+import { MAX_CONTENT_SIZE, type AgentConfig, type BatchDetails, type TaskResult } from "./types.js";
+
+// ---------------------------------------------------------------------------
+// Task parameter guidance extraction
+// ---------------------------------------------------------------------------
+
+/**
+ * Extracts task parameter guidance from an agent's frontmatter.
+ */
+function extractTaskGuidance(agent: AgentConfig): string | null {
+    if (!agent.guidance) return null;
+    return `### Task parameter guidance\n\n${agent.guidance.trim()}`;
+}
 
 // ---------------------------------------------------------------------------
 // Extension
@@ -44,10 +64,23 @@ export default function (pi: ExtensionAPI) {
             )
             .join("\n");
 
+        // Extract task parameter guidance (detail levels, output format) from each agent
+        const guidanceMap = new Map<string, string>();
+        for (const agent of agents) {
+            const guidance = extractTaskGuidance(agent);
+            if (guidance) guidanceMap.set(agent.name, guidance);
+        }
+
         const agentSection = `## Available Agents\n\n${agentList}\n\nWhen using batch_subagent, specify the agent name from the list above. The tool will automatically split your files across subagents based on batch_size.`;
 
+        // Append task guidance for agents that define detail levels or output format
+        let appendage = `\n\n${agentSection}`;
+        for (const [name, guidance] of guidanceMap) {
+            appendage += `\n\n## Task Guidance: ${name}\n\n${guidance}`;
+        }
+
         return {
-            systemPrompt: `${event.systemPrompt}\n\n${agentSection}`,
+            systemPrompt: `${event.systemPrompt}${appendage}`,
         };
     });
 
@@ -55,10 +88,10 @@ export default function (pi: ExtensionAPI) {
         name: "batch_subagent",
         label: "Batch Subagent",
         description:
-            "Read files and delegate them to a subagent for processing. " +
-            "Provide a task and list of files; the tool reads file contents and provides them to a subagent for processing. " +
+            "Run subagents for delegating tasks to, such as quickly parsing many files. " +
+            "Provide a task and list of files to the agent; the tool reads file contents and provides them to the subagent for processing. " +
             "If a large number of files is supplied, they may be split over multiple subagents. " +
-            "Agents are configured in the extension's agents/ directory and ~/.pi/agent/agents/*.md. ",
+            "Subagents are configured in the extension's agents/ directory and ~/.pi/agent/agents/*.md. ",
         promptSnippet: "Read files and delegate to subagent(s)",
         promptGuidelines: [
             "batch_subagent: provide all files in the files array. ",
@@ -67,13 +100,13 @@ export default function (pi: ExtensionAPI) {
             "batch_subagent: be aware that large file lists may be split into multiple subagent runs based on content size, not by count.",
         ],
         parameters: Type.Object({
-            task: Type.String({ description: "Global task instruction applied to all files. E.g. 'Summarize these files' or 'Review for correctness and style.'" }),
+            agent: Type.String({ description: "Agent to use." }),
+            cwd: Type.Optional(Type.String({ description: "Working directory." })),
+            task: Type.String({ description: "Instruction passed to the agent. Neccecity and relevency is subagent-dependent." }),
             files: Type.Array(Type.String(), {
-                description: "Array of file paths to read and process.",
+                description: "Array of file paths to read and provide to the subagent. File path is relative to the supplied working directory.",
             }),
-            agent: Type.String({ description: "Agent name to invoke for all subagents." }),
-            timeout: Type.Optional(Type.Number({ description: "Per-subagent timeout in milliseconds. Only supply if you have a specific need." })),
-            cwd: Type.Optional(Type.String({ description: "Working directory for all subagents." })),
+            timeout: Type.Optional(Type.Number({ description: "Timeout in milliseconds. Only supply if you have a specific need." })),
         }),
 
         async execute(_toolCallId, params, signal, _onUpdate, ctx) {
