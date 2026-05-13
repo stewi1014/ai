@@ -1,6 +1,6 @@
 ---
 name: libgit2
-description: Provides guidance for working with libgit2 — a portable, pure C implementation of the Git core methods. Use when writing C code that uses libgit2 for Git operations. Trigger when users mention git repositories, commits, branches, refs, trees, blobs, diffs, merges, checkouts, remotes, submodules, credentials, or any libgit2 API. Also triggers for embedding Git functionality in C applications.
+description: Guidance for libgit2 development. An up-to-date local clone of the libgit2 upstream repo is at /home/stewi/Dev/github.com/libgit2/libgit2 — ALWAYS use it as the reference for API information instead of system or vendored headers (which lack docs and may be outdated). Search the clone's headers (include/git2/*.h) for signatures, read docs/ for API docs and conventions, and check examples/ and tests/ for usage patterns. Target the latest APIs in the clone for new development. Use this whenever the user mentions git repositories, commits, branches, refs, trees, blobs, diffs, merges, checkouts, remotes, submodules, credentials, or any libgit2 API — even if they don't explicitly say "libgit2".
 ---
 
 # libgit2
@@ -21,7 +21,11 @@ This skill covers:
 
 ## Setup
 
-No special setup required. The source and documentation are in the local clone at the path above.
+No special setup required. The repository at the path above is an **up-to-date local clone of the upstream source**, used as the primary reference for API information. Projects may compile against system-installed headers or vendor the library, but those headers lack documentation, may be outdated, and can be misleading.
+
+**For all API questions — function signatures, conventions, patterns, best practices — consult the clone, not system or vendored headers.** The clone will always be the most current version. Target the latest APIs for new development; older versions are only relevant for legacy compatibility.
+
+**When triggered, your first step should be searching the repository** for relevant headers, documentation, or usage examples before answering.
 
 ## Documentation Files
 

@@ -1,6 +1,6 @@
 ---
 name: gtk4
-description: Provides guidance for working with GTK4 — the GNOME graphical user interface toolkit. Use when writing C code that uses GTK4, GDK, or GTK's rendering subsystem (GSK). Trigger when users mention GTK widgets, windows, layouts, CSS styling in GTK, input handling, drawing with Cairo/GSK, GDK surfaces, clipboard, drag-and-drop, actions, application lifecycle, or any GTK4/GDK/GSK API. Also triggers for GNOME desktop application development.
+description: Guidance for GTK4/GDK/GSK development. An up-to-date local clone of the GTK4 upstream repo is at /home/stewi/Dev/gitlab.gnome.org/GNOME/gtk — ALWAYS use it as the reference for API information instead of system headers (which lack docs and may be outdated). Search the clone's headers (gtk/*.h, gdk/*.h, gsk/*.h) for signatures, read docs/reference/ for API docs, and check demos/, examples/, tests/ for usage patterns. Target the latest APIs in the clone for new development. Use this whenever the user mentions GTK widgets, windows, layouts, CSS, drawing, GDK surfaces, clipboard, drag-and-drop, actions, application lifecycle, GNOME desktop apps, or any GTK4/GDK/GSK API — even if they don't explicitly say "GTK4".
 ---
 
 # GTK4
@@ -21,7 +21,11 @@ This skill covers:
 
 ## Setup
 
-No special setup required. The source and documentation are in the local clone at the path above.
+No special setup required. The repository at the path above is an **up-to-date local clone of the upstream source**, used as the primary reference for API information. Projects compile against system-installed headers (via pkg-config), but those headers lack documentation, may be outdated, and can be misleading.
+
+**For all API questions — function signatures, conventions, patterns, best practices — consult the clone, not the system headers.** The clone will always be the most current version. Target the latest APIs for new development; older versions are only relevant for legacy compatibility.
+
+**When triggered, your first step should be searching the repository** for relevant headers, documentation, or usage examples before answering.
 
 ## Documentation Files
 

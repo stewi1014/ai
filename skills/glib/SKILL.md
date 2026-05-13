@@ -1,6 +1,6 @@
 ---
 name: glib
-description: Provides guidance for working with GLib, GIO, GObject, and GModule — the core C library for GNOME. Use when writing C code that uses glib, gio, gobject, gmodule, or GNOME ecosystem libraries. Trigger when users mention GError, GMainLoop, GString, GPtrArray, GDBus, GSettings, GApplication, file I/O with GIO, object system patterns (GObject, GType), memory management with g_malloc/g_free, or any GLib/GIO/GObject/GModule API.
+description: Guidance for GLib/GIO/GObject/GModule development. An up-to-date local clone of the GLib upstream repo is at /home/stewi/Dev/gitlab.gnome.org/GNOME/glib — ALWAYS use it as the reference for API information instead of system headers (which lack docs and may be outdated). Search the clone's headers (glib/*.h, gio/*.h, gobject/*.h) for signatures, read docs/reference/ for API docs, and check the source for usage patterns. Target the latest APIs in the clone for new development. Use this whenever the user mentions GError, GMainLoop, GString, GPtrArray, GDBus, GSettings, GApplication, file I/O with GIO, object system patterns (GObject, GType), memory management with g_malloc/g_free, reference counting, signals, properties, or any GLib/GIO/GObject/GModule API — even if they don't explicitly name the library.
 ---
 
 # GLib / GIO / GObject / GModule
@@ -22,7 +22,11 @@ This skill covers:
 
 ## Setup
 
-No special setup required. The source and documentation are in the local clone at the path above.
+No special setup required. The repository at the path above is an **up-to-date local clone of the upstream source**, used as the primary reference for API information. Projects compile against system-installed headers (via pkg-config), but those headers lack documentation, may be outdated, and can be misleading.
+
+**For all API questions — function signatures, conventions, patterns, best practices — consult the clone, not the system headers.** The clone will always be the most current version. Target the latest APIs for new development; older versions are only relevant for legacy compatibility.
+
+**When triggered, your first step should be searching the repository** for relevant headers, documentation, or usage examples before answering.
 
 ## Documentation Files
 
