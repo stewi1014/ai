@@ -5,33 +5,11 @@ description: ANY modification to pi/ai agent configuration — skills, extension
 
 # Pi Configuration Skill
 
-> **CRITICAL**: This skill governs ALL modifications to the pi/ai agent configuration. Before doing ANYTHING related to skills, extensions, prompts, themes, tools, or agent setup — **check this repository first**. It already contains most resources you might need.
-
-This skill guides agents on how to modify the `@stewi1014/ai` package - a pi package bundle containing skills, extensions, prompts, and themes for customizing the pi coding agent.
+This skill guides agents on how to modify the `@stewi1014/ai` package — a pi package bundle containing skills, extensions, prompts, and themes for customizing the pi coding agent.
 
 ## Repository Overview
 
-This repository (`/home/stewi/Dev/github.com/stewi1014/ai`) is the **default and primary** location for all pi configuration resources. It follows the standard pi package structure with conventional directories.
-
-### ⚠️ Always Check This Repo First
-
-Before creating any new skill, extension, prompt, or theme:
-
-1. **Check if it already exists** in this repository
-2. **Check if an existing resource can be modified** instead of creating a new one
-3. **Only create new resources** if nothing suitable exists
-
-The repo already contains:
-- **Skills**: c23-development, dev-directory, glib, gtk4, libclod-development, libclod-usage, pi-configuration, skill-creator
-- **Extensions**: batch-subagent (with indexer and reviewer agents)
-- **Prompts**: qwen3.7-27B.jinja
-
-```bash
-# Always start here:
-ls /home/stewi/Dev/github.com/stewi1014/ai/skills/
-ls /home/stewi/Dev/github.com/stewi1014/ai/extensions/
-ls /home/stewi/Dev/github.com/stewi1014/ai/prompts/
-```
+This repository (`/home/stewi/Dev/github.com/stewi1014/ai`) is the default location for all pi configuration resources. Before creating anything new, check if it already exists here or if an existing resource can be modified instead.
 
 ### Directory Structure
 
@@ -65,16 +43,14 @@ ai/
 
 ## Adding a New Skill
 
-**⚠️ CRITICAL FIRST STEP**: Before creating any new skill, **ALWAYS check this repository first** (`/home/stewi/Dev/github.com/stewi1014/ai`). Most skills already exist here. Creating duplicates is wasteful.
+This repository (`/home/stewi/Dev/github.com/stewi1014/ai`) is the default location for all new skills. When a user asks to "add a skill" or "create a skill", add it to this repository's `skills/` directory.
+
+Before creating a new skill, check existing ones first:
 
 ```bash
-# Step 0: Check what's already here
 ls /home/stewi/Dev/github.com/stewi1014/ai/skills/
-# Read existing skill descriptions to see if one already fits
 head -5 /home/stewi/Dev/github.com/stewi1014/ai/skills/*/SKILL.md
 ```
-
-**Important**: This repository (`/home/stewi/Dev/github.com/stewi1014/ai`) is the DEFAULT and ONLY location for new skills. When a user asks to "add a skill" or "create a skill", ALWAYS add it to this repository's `skills/` directory — never elsewhere.
 
 Skills are self-contained capability packages that pi loads on-demand. Each skill provides specialized workflows, setup instructions, and helper scripts.
 
@@ -304,8 +280,6 @@ Themes are JSON files defining TUI colors.
    ```
 
 ## Modifying Existing Resources
-
-> **Most common workflow**: When asked to change, fix, update, or improve any ai agent configuration, the resource likely already exists in this repo. Check here first before creating anything new.
 
 ### Skills
 
