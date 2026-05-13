@@ -1,15 +1,37 @@
 ---
 name: pi-configuration
-description: Modify ai configuration. ALWAYS use this when adding skills, extensions, prompts, or themes - this repository (/home/stewi/Dev/github.com/stewi1014/ai) is the DEFAULT location for all pi package additions. Trigger when users say "add a skill", "create a skill", "add extension", "add prompt", "add theme", or any request to add configuration resources.
+description: ANY modification to pi/ai agent configuration — skills, extensions, prompts, themes, templates, settings, keybindings, models, packages, tools. MUST be used for ALL ai agent configuration changes, not just additions. ALWAYS check this repository (/home/stewi/Dev/github.com/stewi1014/ai) FIRST before creating anything new — it already contains most skills, extensions, and resources you might need. Trigger on: "add a skill", "create a skill", "add extension", "add prompt", "add theme", "modify a skill", "edit a skill", "change a skill", "update a skill", "fix a skill", "add a tool", "custom tool", "add a prompt template", "configure pi", "pi settings", "agent config", "model config", "keybinding", "theme change", "package install", or ANYTHING related to pi/ai agent configuration, customization, or setup.
 ---
 
 # Pi Configuration Skill
+
+> **CRITICAL**: This skill governs ALL modifications to the pi/ai agent configuration. Before doing ANYTHING related to skills, extensions, prompts, themes, tools, or agent setup — **check this repository first**. It already contains most resources you might need.
 
 This skill guides agents on how to modify the `@stewi1014/ai` package - a pi package bundle containing skills, extensions, prompts, and themes for customizing the pi coding agent.
 
 ## Repository Overview
 
-This repository (`/home/stewi/Dev/github.com/stewi1014/ai`) is a pi package that bundles configuration resources for the pi coding agent. It follows the standard pi package structure with conventional directories.
+This repository (`/home/stewi/Dev/github.com/stewi1014/ai`) is the **default and primary** location for all pi configuration resources. It follows the standard pi package structure with conventional directories.
+
+### ⚠️ Always Check This Repo First
+
+Before creating any new skill, extension, prompt, or theme:
+
+1. **Check if it already exists** in this repository
+2. **Check if an existing resource can be modified** instead of creating a new one
+3. **Only create new resources** if nothing suitable exists
+
+The repo already contains:
+- **Skills**: c23-development, dev-directory, glib, gtk4, libclod-development, libclod-usage, pi-configuration, skill-creator
+- **Extensions**: batch-subagent (with indexer and reviewer agents)
+- **Prompts**: qwen3.7-27B.jinja
+
+```bash
+# Always start here:
+ls /home/stewi/Dev/github.com/stewi1014/ai/skills/
+ls /home/stewi/Dev/github.com/stewi1014/ai/extensions/
+ls /home/stewi/Dev/github.com/stewi1014/ai/prompts/
+```
 
 ### Directory Structure
 
@@ -18,27 +40,41 @@ ai/
 ├── skills/                    # Agent skills (on-demand capabilities)
 │   ├── pi-configuration/      # This skill - guides pi package modifications
 │   ├── dev-directory/         # Guidelines for using the Dev directory
-│   └── skill-creator/         # Framework for creating/improving skills
+│   ├── skill-creator/         # Framework for creating/improving skills
+│   ├── c23-development/       # C23 language development best practices
+│   ├── glib/                  # GLib/GIO/GObject/GModule guidance
+│   ├── gtk4/                  # GTK4/GDK/GSK guidance
+│   ├── libclod-development/   # libclod library development
+│   └── libclod-usage/         # Using libclod in other projects
 │
-├── extensions/                # TypeScript extensions (currently empty)
+├── extensions/                # TypeScript extensions
+│   └── batch-subagent/        # Batch subagent tool (indexer + reviewer agents)
 │
-├── prompts/                   # Prompt templates (currently empty)
+├── prompts/                   # Prompt templates
+│   └── qwen3.7-27B.jinja      # Qwen 3.7 27B prompt template
 │
-├── themes/                    # Theme definitions (currently empty)
-│
-└── reference/                 # Reference documentation (currently empty)
+└── themes/                    # Theme definitions
 ```
 
 ### Package Configuration
 
 - `skills/` - Directories containing `SKILL.md` files
 - `extensions/` - TypeScript modules (`.ts`/`.js`)
-- `prompts/` - Markdown prompt templates (`.md`)
+- `prompts/` - Markdown prompt templates (`.md`, `.jinja`)
 - `themes/` - Theme definitions (`.json`)
 
 ## Adding a New Skill
 
-**Important**: This repository (`/home/stewi/Dev/github.com/stewi1014/ai`) is the DEFAULT location for all new skills. When a user asks to "add a skill" or "create a skill", ALWAYS add it to this repository's `skills/` directory.
+**⚠️ CRITICAL FIRST STEP**: Before creating any new skill, **ALWAYS check this repository first** (`/home/stewi/Dev/github.com/stewi1014/ai`). Most skills already exist here. Creating duplicates is wasteful.
+
+```bash
+# Step 0: Check what's already here
+ls /home/stewi/Dev/github.com/stewi1014/ai/skills/
+# Read existing skill descriptions to see if one already fits
+head -5 /home/stewi/Dev/github.com/stewi1014/ai/skills/*/SKILL.md
+```
+
+**Important**: This repository (`/home/stewi/Dev/github.com/stewi1014/ai`) is the DEFAULT and ONLY location for new skills. When a user asks to "add a skill" or "create a skill", ALWAYS add it to this repository's `skills/` directory — never elsewhere.
 
 Skills are self-contained capability packages that pi loads on-demand. Each skill provides specialized workflows, setup instructions, and helper scripts.
 
@@ -268,6 +304,8 @@ Themes are JSON files defining TUI colors.
    ```
 
 ## Modifying Existing Resources
+
+> **Most common workflow**: When asked to change, fix, update, or improve any ai agent configuration, the resource likely already exists in this repo. Check here first before creating anything new.
 
 ### Skills
 
