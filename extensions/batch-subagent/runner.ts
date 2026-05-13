@@ -15,7 +15,7 @@ export function runAgent(
     agent: AgentConfig,
     task: string,
     cwd: string | undefined,
-    fileContents: string,
+    filePaths: string[],
     signal: AbortSignal | undefined,
     timeout: number | undefined,
 ): Promise<TaskResult> {
@@ -37,10 +37,16 @@ export function runAgent(
             args.push("--append-system-prompt", tmpPromptPath);
         }
 
-        const prompt = fileContents
-            ? `Files:\n\n${fileContents}\nTask: ${task}`
-            : `Task: ${task}`;
-        args.push(prompt);
+        // Pass file paths as regular messages (NOT @file).
+        // @file causes pi to read and inline file contents into the initial message,
+        // which still causes E2BIG for large files. By passing paths as plain text,
+        // the subagent uses its `read` tool to fetch contents on demand.
+        if (filePaths.length > 0) {
+            const fileList = filePaths.join(", ");
+            args.push(`${task}\n\nFiles to process: ${fileList}`);
+        } else {
+            args.push(task);
+        }
 
         const messages: Message[] = [];
         let turns = 0;
@@ -144,7 +150,7 @@ export function runAgent(
             });
         });
 
-        proc.on("error", () => {
+        proc.on("error", (err: NodeJS.ErrnoException) => {
             if (timeoutId) clearTimeout(timeoutId);
             cleanup();
             resolve({
@@ -153,7 +159,7 @@ export function runAgent(
                 files: [],
                 exitCode: 1,
                 output: "",
-                stderr: "Failed to spawn subagent process",
+                stderr: `Failed to spawn subagent process: ${err.message}`,
                 messages: [],
                 turns: 0,
                 tokensIn: 0,

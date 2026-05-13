@@ -107,7 +107,7 @@ export default function (pi: ExtensionAPI) {
                 const effectiveCwd = cwd ?? ctx.cwd;
 
                 // Split files into batches based on content size
-                const batches = splitFilesIntoBatches(files, effectiveCwd, effectiveBatchSize, task);
+                const batches = splitFilesIntoBatches(files, effectiveCwd, effectiveBatchSize);
 
                 if (batches.length === 0) {
                     return {
@@ -116,28 +116,11 @@ export default function (pi: ExtensionAPI) {
                     };
                 }
 
-                // Check for oversized batches (single file or group exceeds limit)
-                for (const batch of batches) {
-                    if (batch.fileContents.length > MAX_CONTENT_SIZE) {
-                        const fileCount = batch.files.length;
-                        const sizeKB = Math.round(batch.fileContents.length / 1024);
-                        return {
-                            content: [
-                                {
-                                    type: "text",
-                                    text: `Batch content too large (${sizeKB} KB, limit: ${MAX_CONTENT_SIZE / 1024} KB) for ${fileCount} file(s).\n\nReduce the number of files per batch or use the read tool for individual files.`,
-                                },
-                            ],
-                            details: { results: [] } as BatchDetails,
-                        };
-                    }
-                }
-
                 // Run agents sequentially so timeouts apply to actual execution time
                 // (important for single-model providers where queued processes don't start until prior ones finish)
                 const results: TaskResult[] = [];
                 for (const batch of batches) {
-                    const result = await runAgent(ctx.cwd, agent, task, cwd, batch.fileContents, signal, effectiveTimeout);
+                    const result = await runAgent(ctx.cwd, agent, task, cwd, batch.files, signal, effectiveTimeout);
                     result.files = batch.files;
                     results.push(result);
                 }

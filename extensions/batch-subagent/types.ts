@@ -34,5 +34,6 @@ export interface BatchDetails {
     results: TaskResult[];
 }
 
-// Maximum total file content size per subagent — prevents E2BIG errors
+// Default maximum total file size per batch — limits how many files
+// a single subagent needs to read via its `read` tool
 export const MAX_CONTENT_SIZE = 256 * 1024;
