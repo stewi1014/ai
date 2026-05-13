@@ -5,10 +5,14 @@ import { getAgentDir, parseFrontmatter } from "@mariozechner/pi-coding-agent";
 import type { AgentConfig } from "./types.js";
 
 // ---------------------------------------------------------------------------
-// Agent discovery
+// Agent discovery (cached to avoid sync I/O on every turn)
 // ---------------------------------------------------------------------------
 
+let cachedAgents: AgentConfig[] | null = null;
+
 export function discoverAgents(): AgentConfig[] {
+    if (cachedAgents !== null) return cachedAgents;
+
     const agents: AgentConfig[] = [];
     const seen = new Set<string>();
 
@@ -19,7 +23,12 @@ export function discoverAgents(): AgentConfig[] {
     // Also discover from the user's global agents/ directory
     discoverFromDir(path.join(getAgentDir(), "agents"), agents, seen);
 
-    return agents;
+    cachedAgents = agents;
+    return cachedAgents;
+}
+
+export function resetAgentCache(): void {
+    cachedAgents = null;
 }
 
 function discoverFromDir(agentsDir: string, agents: AgentConfig[], seen: Set<string>): void {
